@@ -3,3 +3,4 @@ yfinance
 mplfinance
 matplotlib
 pandas
+six
