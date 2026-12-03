@@ -38,12 +38,16 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
 
-    if query.data.startswith("set_"):
-        parts = query.data.split("_")
-        ticker = parts[1]
-        interval = parts[2]
-        period = parts[3]
-        await generate_chart(query, ticker, interval, period, edit=True)
+    try:
+        if query.data.startswith("set_"):
+            parts = query.data.split("_")
+            if len(parts) == 4:
+                ticker = parts[1]
+                interval = parts[2]
+                period = parts[3]
+                await generate_chart(query, ticker, interval, period, edit=True)
+    except Exception as e:
+        print(f"Button error: {e}")
 
 def make_keyboard(ticker: str, current_interval: str, current_period: str):
     interval_row = []
@@ -116,10 +120,24 @@ async def generate_chart(update_or_query, ticker: str, interval: str, period: st
         reply_markup = make_keyboard(ticker, interval, period)
 
         if edit:
-            media = InputMediaPhoto(buf, caption=caption, parse_mode=ParseMode.HTML)
-            await update_or_query.edit_message_media(media=media, reply_markup=reply_markup)
+            try:
+                media = InputMediaPhoto(media=buf, caption=caption, parse_mode=ParseMode.HTML)
+                await update_or_query.edit_message_media(media=media, reply_markup=reply_markup)
+            except Exception as edit_err:
+                print(f"Edit failed, sending new message: {edit_err}")
+                await update_or_query.message.reply_photo(
+                    photo=buf,
+                    caption=caption,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=reply_markup
+                )
         else:
-            await message.reply_photo(photo=buf, caption=caption, parse_mode=ParseMode.HTML, reply_markup=reply_markup)
+            await message.reply_photo(
+                photo=buf,
+                caption=caption,
+                parse_mode=ParseMode.HTML,
+                reply_markup=reply_markup
+            )
 
         # Verwijder statusbericht
         if status_message:
@@ -128,7 +146,7 @@ async def generate_chart(update_or_query, ticker: str, interval: str, period: st
             except:
                 pass
 
-        # Verwijder het originele /chart commando
+        # Verwijder origineel commando
         if context and "command_message_id" in context.user_data:
             try:
                 await context.bot.delete_message(
@@ -141,7 +159,8 @@ async def generate_chart(update_or_query, ticker: str, interval: str, period: st
             context.user_data.pop("command_chat_id", None)
 
     except Exception as e:
-        if "Message is not modified" in str(e) or "Geen data" in str(e) or "Te weinig" in str(e):
+        print(f"Chart error: {e}")
+        if "Message is not modified" in str(e):
             if status_message:
                 try:
                     await status_message.delete()
@@ -159,7 +178,7 @@ async def generate_chart(update_or_query, ticker: str, interval: str, period: st
 
 def main():
     if not BOT_TOKEN:
-        raise ValueError("BOT_TOKEN ontbreekt! Zet deze in de Railway Variables.")
+        raise ValueError("BOT_TOKEN ontbreekt!")
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("chart", chart_command))
