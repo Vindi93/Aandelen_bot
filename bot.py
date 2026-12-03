@@ -222,11 +222,6 @@ def main():
 
 if __name__ == "__main__":
     main()
-Belangrijk
-Alerts worden opgeslagen in alerts.json.
-Op Railway is het bestandssysteem tijdelijk. Bij een nieuwe deploy verdwijnt het bestand soms.
-Op een Raspberry Pi blijft het permanent staan.
-Upload deze versie en test het.
 
 
 
