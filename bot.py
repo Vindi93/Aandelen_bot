@@ -1,5 +1,6 @@
 import io
 import os
+import json
 import asyncio
 import pandas as pd
 import yfinance as yf
@@ -9,6 +10,7 @@ from telegram.ext import Application, CommandHandler, CallbackQueryHandler, Cont
 from telegram.constants import ParseMode
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
+ALERTS_FILE = "alerts.json"
 
 mc = mpf.make_marketcolors(up='#26a69a', down='#ef5350', inherit=True)
 s = mpf.make_mpf_style(base_mpf_style='nightclouds', marketcolors=mc, gridstyle='-', y_on_right=False)
@@ -16,8 +18,22 @@ s = mpf.make_mpf_style(base_mpf_style='nightclouds', marketcolors=mc, gridstyle=
 INTERVALS = ["1d", "1wk", "1mo"]
 PERIODS = ["1mo", "3mo", "6mo", "1y", "2y", "5y"]
 
-# Alerts opslag
-alerts = {}
+# Alerts laden
+def load_alerts():
+    if os.path.exists(ALERTS_FILE):
+        try:
+            with open(ALERTS_FILE, "r") as f:
+                data = json.load(f)
+                return {int(k): v for k, v in data.items()}
+        except:
+            return {}
+    return {}
+
+def save_alerts():
+    with open(ALERTS_FILE, "w") as f:
+        json.dump(alerts, f)
+
+alerts = load_alerts()
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
@@ -58,6 +74,7 @@ async def alert_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         above = True
 
     alerts[chat_id].append({"ticker": ticker, "price": target, "above": above})
+    save_alerts()
     direction = "boven" if above else "onder"
     await update.message.reply_text(f"Alert gezet: {ticker} {direction} {target}")
 
@@ -81,6 +98,7 @@ async def delalert_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat_id = update.effective_chat.id
     if chat_id in alerts:
         alerts[chat_id] = [a for a in alerts[chat_id] if a["ticker"] != ticker]
+        save_alerts()
     await update.message.reply_text(f"Alerts voor {ticker} verwijderd.")
 
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -158,7 +176,7 @@ async def send_chart(message, ticker, interval, period, edit_query=None):
             await message.reply_text("Er ging iets mis bij het maken van de chart.")
 
 async def check_alerts(application: Application):
-    await asyncio.sleep(30)  # even wachten bij opstarten
+    await asyncio.sleep(30)
     while True:
         try:
             for chat_id, user_alerts in list(alerts.items()):
@@ -169,11 +187,7 @@ async def check_alerts(application: Application):
                         current = info.last_price
                         if current is None:
                             continue
-                        triggered = False
-                        if alert["above"] and current >= alert["price"]:
-                            triggered = True
-                        elif not alert["above"] and current <= alert["price"]:
-                            triggered = True
+                        triggered = (alert["above"] and current >= alert["price"]) or (not alert["above"] and current <= alert["price"])
                         if triggered:
                             direction = "boven" if alert["above"] else "onder"
                             await application.bot.send_message(
@@ -185,9 +199,11 @@ async def check_alerts(application: Application):
                         print(f"Check error {alert['ticker']}: {e}")
                 for a in to_remove:
                     user_alerts.remove(a)
+                if to_remove:
+                    save_alerts()
         except Exception as e:
             print("Alert loop error:", e)
-        await asyncio.sleep(300)  # elke 5 minuten
+        await asyncio.sleep(300)
 
 def main():
     app = Application.builder().token(BOT_TOKEN).build()
@@ -198,7 +214,6 @@ def main():
     app.add_handler(CommandHandler("delalert", delalert_command))
     app.add_handler(CallbackQueryHandler(button_handler))
 
-    # Start alert checker
     loop = asyncio.get_event_loop()
     loop.create_task(check_alerts(app))
 
@@ -207,3 +222,12 @@ def main():
 
 if __name__ == "__main__":
     main()
+Belangrijk
+Alerts worden opgeslagen in alerts.json.
+Op Railway is het bestandssysteem tijdelijk. Bij een nieuwe deploy verdwijnt het bestand soms.
+Op een Raspberry Pi blijft het permanent staan.
+Upload deze versie en test het.
+
+
+
+
